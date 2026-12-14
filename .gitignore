@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Vite output
+dist/
+
+# Rust build artifacts
+src-tauri/target/
+
+# Android / Gradle build output
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/local.properties
+
+# jniLibs holds a symlink to the Rust .so, not a source file
+src-tauri/gen/android/app/src/main/jniLibs/
+
+# Local signing material — never committed
+src-tauri/gen/android/keystore.properties
+*.jks
+*.keystore
+
+# Packaged app
+*.apk
+*.aab
+
+# Editor / OS noise
+.DS_Store
+.idea/
+*.log

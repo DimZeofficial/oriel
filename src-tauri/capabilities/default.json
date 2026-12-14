@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Local-origin capability. The app window loads discord.com, which is not covered by any capability, so the remote page gets no IPC.",
+  "platforms": ["linux", "macOS", "windows", "android", "iOS"],
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
