@@ -1,0 +1,348 @@
+/*
+ * Oriel — Android shell layer.
+ *
+ * Applied on top of Discord's web client when it runs inside Oriel's WebView.
+ * Targets semantic class fragments (sidebar, page, membersWrap, guilds) and
+ * ARIA labels; both survive Discord's hashed-class churn far better than the
+ * generated suffix.
+ *
+ * Layout contract:
+ *   - the chat page is fixed between the status bar and the gesture bar;
+ *   - the server/channel drawer is a full-screen pane that slides in;
+ *   - the member list is a full-screen pane that slides in from the right;
+ *   - one pane at a time; see shell.ts for the state machine.
+ */
+
+html[data-oriel-shell] {
+    --oriel-top: env(safe-area-inset-top, 0px);
+    --oriel-bottom: env(safe-area-inset-bottom, 0px);
+    --oriel-ime: 0px;
+    --oriel-bar-height: 48px;
+    --oriel-surface: var(--background-primary, #313338);
+    --oriel-rail: var(--background-secondary, #2b2d31);
+    --oriel-icon: var(--interactive-normal, #dbdee1);
+    --oriel-icon-active: var(--interactive-active, #ffffff);
+
+    overscroll-behavior: none;
+    background: var(--background-primary, #313338);
+}
+
+html[data-oriel-shell],
+html[data-oriel-shell] body,
+html[data-oriel-shell] #app-mount {
+    overflow-x: hidden !important;
+    max-width: 100vw;
+    -webkit-text-size-adjust: 100%;
+}
+
+html[data-oriel-shell] ::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+}
+
+/* Discord's browser chrome: back/forward, inbox, help. Native apps have none. */
+html[data-oriel-shell] div[class*="bar_"]:has([class*="backForwardButtons"]) {
+    display: none !important;
+}
+
+/* Discord's compact-mode hamburger is driven programmatically by the shell
+   (see ensureSidebarMounted); the Oriel fab is the only visible one. */
+html[data-oriel-shell] button[class*="btnHamburger_"] {
+    display: none !important;
+}
+
+/* Friends header tab strip (Online / All / Pending) overflows 411px.
+   Let the strip itself scroll horizontally; swipes on it are skipped by
+   the gesture handler, and the page never scrolls sideways. */
+html[data-oriel-shell] div[class*="subtitleContainer"] > div[class*="children_"] {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+html[data-oriel-shell] div[class*="subtitleContainer"] > div[class*="children_"]::-webkit-scrollbar {
+    display: none !important;
+}
+
+/* The chat (or friends) pane owns the whole viewport. */
+html[data-oriel-shell] div[class*="content_"] > div[class*="page_"] {
+    position: fixed !important;
+    top: var(--oriel-top) !important;
+    right: 0 !important;
+    bottom: var(--oriel-bottom) !important;
+    left: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: 100vw;
+    overflow: hidden !important;
+    z-index: 10;
+}
+
+/* Server + channel drawer. */
+html[data-oriel-shell] div[class*="content_"] > div[class*="sidebar_"]:has([class*="guilds_"]) {
+    position: fixed !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: auto !important;
+    z-index: 60;
+    padding-top: var(--oriel-top);
+    padding-bottom: var(--oriel-bottom);
+    box-sizing: border-box;
+    background: var(--oriel-rail);
+    transform: translateX(-101%);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
+}
+
+html[data-oriel-shell][data-oriel-pane="channels"] div[class*="content_"] > div[class*="sidebar_"]:has([class*="guilds_"]) {
+    transform: translateX(0);
+    display: flex !important;
+    flex-direction: row;
+    align-items: stretch;
+    grid-template: none;
+}
+
+/* Discord's ≤485px compact mode positions the sidebar pieces as a bottom
+   sheet (absolute offsets). Inside the drawer, re-impose the desktop-like
+   row layout: guild rail on the left, list filling the rest. */
+html[data-oriel-shell][data-oriel-pane="channels"] div[class*="content_"] > div[class*="sidebar_"]:has([class*="guilds_"]) > * {
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+}
+html[data-oriel-shell][data-oriel-pane="channels"] div[class*="content_"] > div[class*="sidebar_"]:has([class*="guilds_"]) > nav[class*="guilds_"] {
+    position: relative !important;
+    flex: 0 0 72px;
+    width: 72px;
+    height: 100%;
+    align-self: stretch;
+}
+html[data-oriel-shell][data-oriel-pane="channels"] div[class*="content_"] > div[class*="sidebar_"]:has([class*="guilds_"]) > div[class*="sidebarList"] {
+    position: relative !important;
+    flex: 1 1 auto;
+    width: auto;
+    height: 100%;
+    align-self: stretch;
+}
+html[data-oriel-shell][data-oriel-pane="channels"] div[class*="content_"] > div[class*="sidebar_"]:has([class*="guilds_"]) > div[class*="sidebarResizeHandle"] {
+    display: none;
+}
+
+/* Keep the account panel clear of the gesture bar. */
+html[data-oriel-shell] div[class*="content_"] > div[class*="sidebar_"] [class*="panels_"] {
+    bottom: calc(8px + var(--oriel-bottom)) !important;
+}
+
+/* The member list lives off-screen on desktop; make it a pane. */
+html[data-oriel-shell] div[class*="membersWrap"] {
+    position: fixed !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: auto !important;
+    display: block !important;
+    z-index: 80;
+    padding-top: calc(var(--oriel-top) + var(--oriel-bar-height));
+    padding-bottom: var(--oriel-bottom);
+    box-sizing: border-box;
+    background: var(--oriel-rail);
+    overflow-x: hidden;
+    overflow-y: auto;
+    opacity: 1 !important;
+    transform: translateX(101%);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+    will-change: transform;
+}
+
+html[data-oriel-shell][data-oriel-pane="members"] div[class*="membersWrap"] {
+    transform: translateX(0);
+    pointer-events: auto;
+}
+
+html[data-oriel-shell] div[class*="membersWrap"] > div {
+    width: 100% !important;
+    max-width: 100vw !important;
+}
+
+/* Chat specifics. */
+html[data-oriel-shell] div[class*="subtitleContainer"] > div[class*="title_"] {
+    padding-left: 56px !important;
+}
+
+html[data-oriel-shell] div[class*="chatContent"] {
+    padding-bottom: var(--oriel-bottom);
+    box-sizing: border-box;
+}
+
+/* ---------- Injected chrome ---------- */
+
+#oriel-ui {
+    display: contents;
+}
+
+.oriel-fab,
+.oriel-members-back {
+    position: fixed;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--oriel-icon);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 70;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.oriel-fab:active,
+.oriel-members-back:active {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--oriel-icon-active);
+}
+
+.oriel-fab svg,
+.oriel-members-back svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+    pointer-events: none;
+}
+
+.oriel-hamburger {
+    top: calc(var(--oriel-top) + 2px);
+    left: 4px;
+}
+
+.oriel-close-channels {
+    top: calc(var(--oriel-top) + 8px);
+    right: 4px;
+}
+
+html[data-oriel-shell][data-oriel-pane="chat"] .oriel-hamburger {
+    display: flex;
+}
+
+html[data-oriel-shell][data-oriel-pane="channels"] .oriel-close-channels {
+    display: flex;
+}
+
+html[data-oriel-shell]:has(div[role="dialog"]) .oriel-fab {
+    display: none !important;
+}
+
+#oriel-members-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--oriel-top) + var(--oriel-bar-height));
+    padding-top: var(--oriel-top);
+    box-sizing: border-box;
+    display: none;
+    align-items: center;
+    gap: 4px;
+    background: var(--oriel-surface);
+    border-bottom: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.06));
+    z-index: 85;
+}
+
+html[data-oriel-shell][data-oriel-pane="members"] #oriel-members-header {
+    display: flex;
+}
+
+.oriel-members-back {
+    position: static;
+    display: flex;
+    flex: 0 0 auto;
+}
+
+#oriel-members-header .oriel-members-title {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--header-primary, #f2f3f5);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- Touch targets ---------- */
+
+html[data-oriel-shell] div[class*="content_"] > div[class*="sidebar_"] a[data-list-item-id^="channels___"] {
+    height: 48px !important;
+    box-sizing: border-box;
+}
+
+html[data-oriel-shell] div[class*="membersWrap"] [class*="member_"] {
+    min-height: 48px;
+}
+
+html[data-oriel-shell] div[class*="guilds_"] [role="treeitem"] {
+    position: relative;
+}
+
+html[data-oriel-shell] div[class*="guilds_"] [role="treeitem"]::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+}
+
+html[data-oriel-shell] div[class*="subtitleContainer"] [aria-label="Show Member List"],
+html[data-oriel-shell] div[class*="subtitleContainer"] [aria-label="Hide Member List"] {
+    position: relative;
+}
+
+html[data-oriel-shell] div[class*="subtitleContainer"] [aria-label="Show Member List"]::after,
+html[data-oriel-shell] div[class*="subtitleContainer"] [aria-label="Hide Member List"]::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+}
+
+/* ---------- Desktop / download chrome ---------- */
+
+html[data-oriel-shell] a[href*="discord.com/download"],
+html[data-oriel-shell] a[href*="/download"],
+html[data-oriel-shell] [class*="downloadApp"],
+html[data-oriel-shell] [class*="appBanner"],
+html[data-oriel-shell] [class*="openInApp"],
+html[data-oriel-shell] [class*="browserBanner"],
+html[data-oriel-shell] [class*="qrCode"] {
+    display: none !important;
+}
+
+/* ---------- Settings ---------- */
+
+html[data-oriel-shell] div[role="dialog"] {
+    max-width: 100vw !important;
+    max-height: 100vh !important;
+}
+
+html[data-oriel-shell] div[role="dialog"]:has([class*="navScroller"]) {
+    padding-top: var(--oriel-top);
+    padding-bottom: var(--oriel-bottom);
+    box-sizing: border-box;
+}
+
+html[data-oriel-shell] div[role="dialog"] [class*="navScroller"] {
+    padding-bottom: calc(var(--oriel-bottom) + 8px);
+}
+
+/* ---------- Keyboard ---------- */
+
+html[data-oriel-ime] div[class*="content_"] > div[class*="page_"] {
+    bottom: calc(var(--oriel-bottom) + var(--oriel-ime)) !important;
+}

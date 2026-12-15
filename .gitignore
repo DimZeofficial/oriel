@@ -29,3 +29,6 @@ src-tauri/gen/android/keystore.properties
 .DS_Store
 .idea/
 *.log
+
+# Private local notes and session exports
+handoff/
